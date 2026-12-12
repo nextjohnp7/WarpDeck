@@ -1,0 +1,10 @@
+{
+  "name": "warpdeck",
+  "private": true,
+  "workspaces": ["core", "client"],
+  "scripts": {
+    "dev:core": "bun run --cwd core src/server.ts",
+    "dev:client": "bun run --cwd client dev",
+    "core": "bun run --cwd core src/server.ts"
+  }
+}
