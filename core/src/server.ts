@@ -16,12 +16,25 @@ import { CreateSessionInput } from './types/session.ts';
 
 const PORT = Number(process.env.WARPDECK_PORT ?? 4110);
 const HOST = '127.0.0.1';
-const API_TOKEN = process.env.WARPDECK_TOKEN ?? 'dev-token-change-me';
+const API_TOKEN = process.env.WARPDECK_TOKEN;
+
+if (!API_TOKEN) {
+  throw new Error('WARPDECK_TOKEN environment variable is required');
+}
 
 const sm = new SessionManager();
+sm.recover();
+
+type WSClient = { sessionId: string; ws: any };
+const clients = new Map<string, Set<any>>();
 
 function auth(req: Request): boolean {
   const token = req.headers.get('authorization') ?? '';
+  return token === `Bearer ${API_TOKEN}`;
+}
+
+function authToken(ws: any): boolean {
+  const token = ws.data?.token ?? '';
   return token === `Bearer ${API_TOKEN}`;
 }
 
@@ -143,10 +156,9 @@ const server = serve({
 
   websocket: {
     open(ws: any) {
-      // ws.data holds the session id after auth
+      // ws.data holds the session id and token after subscribe
     },
     async message(ws: any, message: string) {
-      // Expect JSON: { type: 'subscribe', sessionId: '...', token: '...' }
       let payload: any;
       try {
         payload = JSON.parse(message);
@@ -160,7 +172,7 @@ const server = serve({
           ws.send(JSON.stringify({ error: 'sessionId required' }));
           return;
         }
-        if (!auth(new Request('http://localhost/', { headers: { authorization: `Bearer ${payload.token ?? ''}` } }))) {
+        if (!authToken({ data: { token: payload.token } })) {
           ws.send(JSON.stringify({ error: 'unauthorized' }));
           return;
         }
@@ -171,8 +183,26 @@ const server = serve({
           return;
         }
 
-        ws.subscribe(payload.sessionId);
-        ws.data = { sessionId: payload.sessionId };
+        // Register client for this session
+        let set = clients.get(payload.sessionId);
+        if (!set) {
+          set = new Set();
+          clients.set(payload.sessionId, set);
+        }
+        set.add(ws);
+        ws.data = { sessionId: payload.sessionId, token: payload.token };
+
+        // Subscribe to session broadcasts
+        const cb = (msg: string) => {
+          try {
+            ws.send(msg);
+          } catch {
+            // best effort
+          }
+        };
+        sm.subscribe(payload.sessionId, cb);
+        ws.data.cb = cb;
+
         ws.send(
           JSON.stringify({
             type: 'subscribed',
@@ -182,17 +212,54 @@ const server = serve({
         );
       }
 
+      if (payload.type === 'prompt') {
+        if (!ws.data?.sessionId) {
+          ws.send(JSON.stringify({ error: 'not subscribed' }));
+          return;
+        }
+        const sid = ws.data.sessionId;
+        const prompt = payload.prompt as string;
+        if (!prompt) {
+          ws.send(JSON.stringify({ error: 'prompt required' }));
+          return;
+        }
+        try {
+          await sm.appendConversation(sid, 'user', prompt);
+          await sm.updateStatus(sid, 'running');
+          (await import('./adapters/opencode.ts')).opencodeAdapter.sendPrompt(
+            sid,
+            prompt,
+          );
+          ws.send(
+            JSON.stringify({ type: 'prompt', role: 'user', content: prompt }),
+          );
+        } catch (err: any) {
+          ws.send(JSON.stringify({ error: err.message }));
+        }
+      }
+
       if (payload.type === 'ping') {
         ws.send(JSON.stringify({ type: 'pong' }));
       }
     },
     close(ws: any) {
-      ws.data = null;
+      const sid = ws.data?.sessionId;
+      if (sid) {
+        const set = clients.get(sid);
+        if (set) {
+          set.delete(ws);
+          if (set.size === 0) clients.delete(sid);
+        }
+        const cb = ws.data?.cb;
+        if (cb) {
+          sm.unsubscribe(sid, cb);
+        }
+        ws.data = null;
+      }
     },
   },
 });
 
 console.log(`WarpDeck Core listening on http://${HOST}:${PORT}`);
-console.log(`Auth token: ${API_TOKEN}`);
 
 export default server;

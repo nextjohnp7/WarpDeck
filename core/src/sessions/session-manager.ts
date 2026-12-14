@@ -20,9 +20,12 @@ import path from 'path';
 
 const DB_PATH = process.env.WARPDECK_DB ?? './warpdeck.db';
 
+type BroadcastCb = (msg: string) => void;
+
 export class SessionManager {
-  private db: Database;
+  public db: Database;
   private activeProcs = new Map<string, { pid: number; cwd: string }>();
+  private broadcasts = new Map<string, Set<BroadcastCb>>();
 
   constructor(dbPath: string = DB_PATH) {
     this.db = new Database(dbPath);
@@ -43,6 +46,29 @@ export class SessionManager {
       CREATE INDEX IF NOT EXISTS idx_sessions_status ON sessions(status);
       CREATE INDEX IF NOT EXISTS idx_sessions_branch ON sessions(branch);
     `);
+  }
+
+  /** Recover orphaned sessions after a core restart.
+   *  Any session left in 'running' or 'initializing' is marked 'error'
+   *  because its agent process no longer exists. Orphaned worktrees are left
+   *  in place; callers may remove them manually or via removeSession.
+   */
+  recover(): void {
+    const rows = this.db
+      .prepare(
+        "SELECT id, worktree_path FROM sessions WHERE status IN ('running', 'initializing')",
+      )
+      .all() as { id: string; worktree_path: string }[];
+
+    const now = new Date().toISOString();
+    for (const row of rows) {
+      this.db
+        .prepare(
+          'UPDATE sessions SET status = ?, updated_at = ? WHERE id = ?',
+        )
+        .run('error', now, row.id);
+      this.broadcast(row.id, JSON.stringify({ type: 'status', status: 'error', reason: 'core_restart' }));
+    }
   }
 
   listSessions(): Session[] {
@@ -112,11 +138,16 @@ export class SessionManager {
     this.activeProcs.set(id, { pid: spawned.pid, cwd: wt.worktreePath });
 
     this.updateStatus(id, 'running', spawned.pid);
+    this.broadcast(id, JSON.stringify({ type: 'status', status: 'running' }));
+
+    // Stream adapter output to WS subscribers and log assistant messages.
+    this.tapAdapterOutput(id, spawned.stdout);
 
     // If an initial prompt was provided, send it.
     if (input.prompt) {
       await opencodeAdapter.sendPrompt(id, input.prompt);
       this.appendConversation(id, 'user', input.prompt);
+      this.broadcast(id, JSON.stringify({ type: 'prompt', role: 'user', content: input.prompt, ts: now }));
     }
 
     return this.getSession(id)!;
@@ -129,6 +160,7 @@ export class SessionManager {
     await opencodeAdapter.stop(id);
     this.activeProcs.delete(id);
     this.updateStatus(id, 'stopped');
+    this.broadcast(id, JSON.stringify({ type: 'status', status: 'stopped' }));
   }
 
   async removeSession(id: string): Promise<void> {
@@ -172,6 +204,58 @@ export class SessionManager {
     return getUncommittedDiff(session.worktreePath) ?? null;
   }
 
+  /** Subscribe a callback to receive broadcast messages for a session. */
+  subscribe(sessionId: string, cb: BroadcastCb): BroadcastCb {
+    let set = this.broadcasts.get(sessionId);
+    if (!set) {
+      set = new Set();
+      this.broadcasts.set(sessionId, set);
+    }
+    set.add(cb);
+    return cb;
+  }
+
+  /** Unsubscribe a callback from a session. */
+  unsubscribe(sessionId: string, cb: BroadcastCb): void {
+    const set = this.broadcasts.get(sessionId);
+    if (set) {
+      set.delete(cb);
+      if (set.size === 0) this.broadcasts.delete(sessionId);
+    }
+  }
+
+  /** Broadcast a JSON string message to all WS subscribers of a session. */
+  private broadcast(sessionId: string, msg: string): void {
+    const set = this.broadcasts.get(sessionId);
+    if (!set) return;
+    for (const cb of set) {
+      try {
+        cb(msg);
+      } catch {
+        // best effort; individual callback failures shouldn't break others
+      }
+    }
+  }
+
+  /** Tap the adapter's stdout stream and broadcast each line to WS subscribers. */
+  private tapAdapterOutput(sessionId: string, stdout: AsyncIterable<string>): void {
+    const reader = stdout[Symbol.asyncIterator]();
+    const pump = async () => {
+      while (true) {
+        const { value, done } = await reader.next();
+        if (done) break;
+        if (value && value.trim()) {
+          this.appendConversation(sessionId, 'assistant', value);
+          this.broadcast(sessionId, JSON.stringify({ type: 'output', content: value, ts: new Date().toISOString() }));
+        }
+      }
+    };
+    // Fire-and-forget pump; errors are swallowed to avoid crashing the manager.
+    void pump().catch(() => {
+      // stream ended or errored
+    });
+  }
+
   private rowToSession(row: any): Session {
     return {
       id: row.id,
@@ -190,7 +274,7 @@ export class SessionManager {
     };
   }
 
-  private updateStatus(
+  public updateStatus(
     id: string,
     status: SessionStatus,
     agentPid?: number,
@@ -211,7 +295,7 @@ export class SessionManager {
     }
   }
 
-  private appendConversation(
+  public appendConversation(
     id: string,
     role: 'user' | 'assistant' | 'system' | 'tool',
     content: string,

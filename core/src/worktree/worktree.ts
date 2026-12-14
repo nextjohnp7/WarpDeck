@@ -70,10 +70,19 @@ export function removeWorktree(worktreePath: string): void {
 
 export function getUncommittedDiff(repoPath: string): string {
   try {
-    return execSync('git diff --no-color', {
+    const tracked = execSync('git diff HEAD --no-color', {
       cwd: repoPath,
       stdio: 'pipe',
     }).toString();
+    const untracked = execSync(
+      'git ls-files --others --exclude-standard',
+      { cwd: repoPath, stdio: 'pipe' },
+    ).toString();
+    let result = tracked;
+    if (untracked.trim()) {
+      result += '\n## Untracked files:\n' + untracked.trim();
+    }
+    return result;
   } catch {
     return '';
   }
