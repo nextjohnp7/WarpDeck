@@ -1,21 +1,52 @@
 # WarpDeck Architecture
 
-## Three-Tier Separation
+## Three-Tier Separation (implemented core)
 
-1. **Client Interface** (`client/`) — Thin React dashboard. Connects to Core via HTTP/WebSocket + Bearer token. No agent logic here.
-2. **Orchestrator Core** (`core/`) — Bun daemon. Manages SQLite session state, git worktrees, HarnessAdapter lifecycle, REST + WebSocket API.
-3. **CLI Coding Agent** — External agent (OpenCode by default) wrapped by `HarnessAdapter`, run inside an isolated `git worktree`.
+1. **Client Interface** (`client/`) — Stub only. React dashboard belum diimplementasi. Akan connect ke Core via HTTP/WebSocket + Bearer token.
+2. **Orchestrator Core** (`core/`) — Bun daemon. **Implemented.** Manages SQLite session state, git worktrees, HarnessAdapter lifecycle, REST + WebSocket API.
+3. **CLI Coding Agent** — External agent (OpenCode by default) wrapped by `HarnessAdapter`, run inside an isolated `git worktree`. OpenCode CLI perlu diinstal terpisah.
 
 ## Data flow
 ```
 Client → HTTP/WS → Core → HarnessAdapter → OpenCode CLI (in git worktree)
                                                     ↓
-                                              stdout/stderr streamed back
+                                              stdout/stderr streamed back via WS
 ```
 
 ## Session lifecycle
-1. `POST /sessions` → create git worktree + branch → spawn OpenCode → status `running`
-2. Client subscribes via WS → live stdout/stderr stream
-3. `POST /sessions/:id/prompt` → send prompt to agent
-4. `GET /sessions/:id/export` → teleport package (session + conversation + git diff)
-5. `DELETE /sessions/:id` → kill agent → remove worktree → delete DB row
+```
+1. POST /sessions
+   → ensureGitRepo(repoPath)
+   → createWorktree (git worktree add -b warpdeck/<id>)
+   → opencodeAdapter.preflight() (check OpenCode CLI installed + login)
+   → opencodeAdapter.start() (spawn process in worktree)
+   → status = running
+   → tapAdapterOutput(): stream stdout to WS subscribers + log to conversation
+
+2. WS subscribe
+   → client receives status + output messages in real-time
+
+3. POST /sessions/:id/prompt  or  WS {type:'prompt'}
+   → append user message to conversation
+   → opencodeAdapter.sendPrompt(id, prompt)
+
+4. GET /sessions/:id/diff
+   → git diff HEAD + untracked files in worktree
+
+5. GET /sessions/:id/export
+   → teleport package: session + conversation + gitDiff + metadata
+
+6. DELETE /sessions/:id
+   → opencodeAdapter.stop()
+   → removeWorktree()
+   → DELETE FROM sessions
+```
+
+## Recovery (on core restart)
+`sm.recover()` marks any session with status `running` or `initializing` as `error` because the agent process no longer exists. Worktrees are left on disk; `DELETE /sessions/:id` cleans them up.
+
+## Not yet implemented
+- React dashboard client
+- Teleport import/resume (export exists, import does not)
+- Claude Code / Codex adapters
+- OpenCode CLI installation (not available on npm registry)
