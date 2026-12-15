@@ -17,6 +17,7 @@ import {
 import { opencodeAdapter } from '../adapters/opencode.ts';
 import fs from 'fs';
 import path from 'path';
+import { execSync } from 'child_process';
 
 const DB_PATH = process.env.WARPDECK_DB ?? './warpdeck.db';
 
@@ -202,6 +203,91 @@ export class SessionManager {
     const session = this.getSession(id);
     if (!session) return null;
     return getUncommittedDiff(session.worktreePath) ?? null;
+  }
+
+  /** Import a teleport package and restore a session on this Core instance.
+   *  Creates a new worktree, applies the saved git diff, and restores
+   *  conversation history. Agent process is NOT spawned (OpenCode CLI may
+   *  not be available on this instance) — session is marked 'ready' for
+   *  manual resume via the client.
+   */
+  async importSession(pkg: TeleportPackage): Promise<Session> {
+    const { session, conversation, gitDiff } = pkg;
+    const id = crypto.randomUUID();
+    const now = new Date().toISOString();
+
+    // Use source repo path from worktreePath, or fall back to cwd.
+    const sourceRepoPath = path.dirname(
+      path.dirname(path.dirname(session.worktreePath)),
+    );
+    ensureGitRepo(sourceRepoPath);
+
+    const wt = createWorktree(sourceRepoPath, id);
+
+    // Apply the saved git diff if present.
+    if (gitDiff && gitDiff.trim()) {
+      const diffFile = path.join(
+        process.env.TMPDIR ?? '/tmp',
+        `warpdeck-import-${id}.patch`,
+      );
+      fs.writeFileSync(diffFile, gitDiff, 'utf-8');
+      try {
+        execSync('git apply --verbose ' + diffFile, {
+          cwd: wt.worktreePath,
+          stdio: 'pipe',
+        });
+      } catch {
+        // git apply may fail if context doesn't match; try 3-way merge fallback
+        try {
+          execSync('git apply --3way ' + diffFile, {
+            cwd: wt.worktreePath,
+            stdio: 'pipe',
+          });
+        } catch {
+          // best effort; diff may partially apply
+        }
+      } finally {
+        try {
+          fs.rmSync(diffFile, { force: true });
+        } catch {
+          // ignore
+        }
+      }
+    }
+
+    const imported: Session = {
+      id,
+      branch: wt.branch,
+      worktreePath: wt.worktreePath,
+      status: 'ready',
+      adapterType: session.adapterType,
+      createdAt: now,
+      updatedAt: now,
+      conversationHistory: conversation ?? [],
+    };
+
+    this.db
+      .prepare(
+        'INSERT INTO sessions (id, branch, worktree_path, status, adapter_type, agent_pid, created_at, updated_at, conversation) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      )
+      .run(
+        id,
+        wt.branch,
+        wt.worktreePath,
+        'ready',
+        session.adapterType,
+        null,
+        now,
+        now,
+        JSON.stringify(conversation ?? []),
+      );
+
+    this.broadcast(
+      id,
+      JSON.stringify({ type: 'status', status: 'ready', reason: 'imported' }),
+    );
+
+    return imported;
   }
 
   /** Subscribe a callback to receive broadcast messages for a session. */

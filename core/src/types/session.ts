@@ -3,6 +3,7 @@
 export type SessionStatus =
   | 'initializing'
   | 'running'
+  | 'ready'
   | 'paused'
   | 'stopped'
   | 'error';

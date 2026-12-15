@@ -12,7 +12,10 @@
 
 import { serve } from 'bun';
 import { SessionManager } from './sessions/session-manager.ts';
-import { CreateSessionInput } from './types/session.ts';
+import {
+  CreateSessionInput,
+  TeleportPackage,
+} from './types/session.ts';
 
 const PORT = Number(process.env.WARPDECK_PORT ?? 4110);
 const HOST = '127.0.0.1';
@@ -112,6 +115,21 @@ const server = serve({
       const sub = pathParts[2];
 
       const session = sm.getSession(id);
+
+      // Import does NOT require an existing session — it creates one.
+      if (sub === 'import' && req.method === 'POST') {
+        const pkg = (await req.json()) as TeleportPackage;
+        if (!pkg.session || !pkg.conversation) {
+          return json({ error: 'invalid teleport package' }, 400);
+        }
+        try {
+          const imported = await sm.importSession(pkg);
+          return json(imported, 201);
+        } catch (err: any) {
+          return json({ error: err.message }, 400);
+        }
+      }
+
       if (!session) return json({ error: 'not found' }, 404);
 
       if (sub === 'stop' && req.method === 'POST') {
