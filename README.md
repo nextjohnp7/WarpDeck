@@ -52,6 +52,7 @@ curl -X POST http://127.0.0.1:4110/sessions \
 | POST | `/sessions/:id/prompt` | Send prompt to agent |
 | GET | `/sessions/:id/diff` | Get uncommitted git diff |
 | GET | `/sessions/:id/export` | Export teleport package (JSON) |
+| POST | `/sessions/:id/import` | Import teleport package, buat session baru |
 | WS | `/sessions/:id/stream` | Subscribe to live output + send prompts |
 
 ### WebSocket message format
@@ -92,6 +93,5 @@ bun test
 
 ## Belum diimplementasi (next stage)
 - Dashboard React (`client/` masih stub)
-- Teleport import/resume ke instance Core lain
 - Adapter Claude Code / Codex
 - OpenCode CLI belum terpasang di lingkungan ini (paket `opencode` tidak ada di npm registry) — prasyarat untuk end-to-end

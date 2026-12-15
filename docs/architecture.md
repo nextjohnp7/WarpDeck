@@ -36,7 +36,11 @@ Client → HTTP/WS → Core → HarnessAdapter → OpenCode CLI (in git worktree
 5. GET /sessions/:id/export
    → teleport package: session + conversation + gitDiff + metadata
 
-6. DELETE /sessions/:id
+6. POST /sessions/:id/import
+   → buat worktree baru, terapkan git diff (best-effort),
+   → pulihkan conversation history, status = ready
+
+7. DELETE /sessions/:id
    → opencodeAdapter.stop()
    → removeWorktree()
    → DELETE FROM sessions
@@ -47,6 +51,5 @@ Client → HTTP/WS → Core → HarnessAdapter → OpenCode CLI (in git worktree
 
 ## Not yet implemented
 - React dashboard client
-- Teleport import/resume (export exists, import does not)
 - Claude Code / Codex adapters
 - OpenCode CLI installation (not available on npm registry)
