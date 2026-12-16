@@ -16,6 +16,8 @@ import {
   CreateSessionInput,
   TeleportPackage,
 } from './types/session.ts';
+import fs from 'fs';
+import path from 'path';
 
 const PORT = Number(process.env.WARPDECK_PORT ?? 4110);
 const HOST = '127.0.0.1';
@@ -48,12 +50,36 @@ function json(data: unknown, status = 200): Response {
   });
 }
 
+const CLIENT_DIR = path.join(process.cwd(), '..', 'client');
+
+function serveClient(req: Request): Response | null {
+  if (req.method !== 'GET') return null;
+  if (urlPath(req) !== '/' && urlPath(req) !== '/index.html') return null;
+  const file = path.join(CLIENT_DIR, 'index.html');
+  try {
+    const html = fs.readFileSync(file, 'utf-8');
+    return new Response(html, {
+      headers: { 'Content-Type': 'text/html; charset=utf-8' },
+    });
+  } catch {
+    return null;
+  }
+}
+
+function urlPath(req: Request): string {
+  return new URL(req.url).pathname;
+}
+
 const server = serve({
   port: PORT,
   hostname: HOST,
   async fetch(req: Request): Promise<Response> {
     const url = new URL(req.url);
     const pathParts = url.pathname.split('/').filter(Boolean);
+
+    // Serve thin client dashboard at root (no auth).
+    const clientRes = serveClient(req);
+    if (clientRes) return clientRes;
 
     // Auth check for all routes except health.
     if (url.pathname !== '/health') {
