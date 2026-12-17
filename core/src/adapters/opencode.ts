@@ -3,8 +3,41 @@
 
 import { HarnessAdapter, SpawnedAgent } from './harness.ts';
 import { Session } from '../types/session.ts';
-import { spawn } from 'child_process';
-import EventEmitter from 'events';
+import { spawn, execFileSync } from 'child_process';
+import fs from 'fs';
+import path from 'path';
+
+const OPENCODE_CMD = process.platform === 'win32' ? 'opencode.exe' : 'opencode';
+
+const CANDIDATE_PATHS = process.platform === 'win32'
+  ? [
+      'D:/npm-global/bin/opencode.exe',
+      'D:/npm-global/node_modules/@opencode/cli/bin/opencode.exe',
+      'C:/Users/user/.opencode/bin/opencode.exe',
+    ]
+  : ['/usr/local/bin/opencode', '/usr/bin/opencode'];
+
+function resolveOpenCodePath(): string {
+  // Coba path kandidat yang diketahui terlebih dahulu (lebih andal dari PATH di Windows).
+  for (const candidate of CANDIDATE_PATHS) {
+    try {
+      if (fs.existsSync(candidate)) {
+        return candidate;
+      }
+    } catch {
+      // lanjut
+    }
+  }
+  // Fallback: coba lewat PATH.
+  try {
+    execFileSync(OPENCODE_CMD, ['--version'], { stdio: 'pipe' });
+    return OPENCODE_CMD;
+  } catch {
+    return OPENCODE_CMD;
+  }
+}
+
+const OPENCODE_PATH = resolveOpenCodePath();
 
 const sessions = new Map<string, { proc: any; buffer: string }>();
 
@@ -56,8 +89,7 @@ export class OpenCodeAdapter implements HarnessAdapter {
 
   async preflight(): Promise<boolean> {
     try {
-      const { execFileSync } = await import('child_process');
-      execFileSync('opencode', ['--version'], { stdio: 'pipe' });
+      execFileSync(OPENCODE_PATH, ['--version'], { stdio: 'pipe' });
       return true;
     } catch {
       return false;
@@ -69,7 +101,6 @@ export class OpenCodeAdapter implements HarnessAdapter {
     if (!entry) {
       throw new Error(`No active agent process for session ${sessionId}`);
     }
-    // Write prompt to the agent's stdin (if it supports interactive input).
     try {
       entry.proc.stdin.write(prompt + '\n');
     } catch {
@@ -78,7 +109,7 @@ export class OpenCodeAdapter implements HarnessAdapter {
   }
 
   async start(sessionId: string, cwd: string): Promise<SpawnedAgent> {
-    const proc = spawn('opencode', [], {
+    const proc = spawn(OPENCODE_PATH, [], {
       cwd,
       stdio: ['pipe', 'pipe', 'pipe'],
       detached: false,
@@ -125,7 +156,6 @@ export class OpenCodeAdapter implements HarnessAdapter {
         },
       };
     }
-    // Return stdout stream of the process.
     return entry.proc.stdout as any;
   }
 }

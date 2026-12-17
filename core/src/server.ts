@@ -27,6 +27,15 @@ if (!API_TOKEN) {
   throw new Error('WARPDECK_TOKEN environment variable is required');
 }
 
+// Pastikan OpenCode CLI dapat ditemukan oleh spawn() (Windows PATH interop).
+const OPENCODE_BIN_DIR = 'D:/npm-global/bin';
+if (process.platform === 'win32') {
+  const cur = process.env.PATH ?? '';
+  if (!cur.split(';').includes(OPENCODE_BIN_DIR)) {
+    process.env.PATH = OPENCODE_BIN_DIR + ';' + cur;
+  }
+}
+
 const sm = new SessionManager();
 sm.recover();
 
