@@ -1,0 +1,42 @@
+name: CD
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: bun install --cwd core
+
+      - name: Type check
+        run: bunx tsc --noEmit --p core/tsconfig.json
+
+      - name: Run tests
+        env:
+          WARPDECK_TOKEN: ci-test-token
+        run: bun test --cwd core
+
+      - name: Bundle core
+        run: bun build --cwd core src/server.ts --outfile dist/warpdeck-core.exe --compile
+
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: core/dist/warpdeck-core.exe
+          generate_release_notes: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
