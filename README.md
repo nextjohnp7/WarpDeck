@@ -1,5 +1,8 @@
 # WarpDeck
 
+[![CI](https://github.com/nextjohnp7/WarpDeck/actions/workflows/ci.yml/badge.svg)](https://github.com/nextjohnp7/WarpDeck/actions/workflows/ci.yml)
+[![CD](https://github.com/nextjohnp7/WarpDeck/actions/workflows/cd.yml/badge.svg)](https://github.com/nextjohnp7/WarpDeck/actions/workflows/cd.yml)
+
 Open-source Coding Agent Orchestrator — three-tier separation (Client Interface ↔ Orchestrator Core ↔ CLI Coding Agent) with isolated `git worktree` sessions.
 
 ## Status: MVP Core (stable)
@@ -95,3 +98,9 @@ bun test
 - React Dashboard (`client/` still stub)
 - Adapter Claude Code / Codex
 - OpenCode CLI not installed in this environment (package `opencode` not on npm registry) — prerequisite for end-to-end
+
+## CI/CD
+GitHub Actions pipelines run on `windows-latest`:
+
+- **CI** (`.github/workflows/ci.yml`): runs on every push/PR to `main`. Installs Bun, runs `bun install`, TypeScript type check (`tsc --noEmit`), and the test suite (`bun test`). Requires `WARPDECK_TOKEN` env var (no default token).
+- **CD** (`.github/workflows/cd.yml`): runs on version tag push (`v*`). Runs the same CI checks, compiles the core to `warpdeck-core.exe` via `bun build --compile`, and creates a GitHub Release with the binary.
