@@ -2,20 +2,20 @@
 
 Open-source Coding Agent Orchestrator — three-tier separation (Client Interface ↔ Orchestrator Core ↔ CLI Coding Agent) with isolated `git worktree` sessions.
 
-## Status: MVP Core (stabil)
+## Status: MVP Core (stable)
 
-Core orchestrator berjalan dan teruji. Dashboard React dan teleport resume belum diimplementasi.
+Core orchestrator is running and tested. React dashboard and teleport resume not yet implemented.
 
 ## Stack
 - **Core:** TypeScript + Bun (SQLite, HTTP, WebSocket built-in)
 - **Primary agent:** OpenCode (via `HarnessAdapter` PTY shim)
-- **Client:** Stub — React dashboard belum diimplementasi
+- **Client:** Stub — React dashboard not yet implemented
 - **DB:** SQLite (single file, WAL mode)
 
 ## Monorepo layout
 ```
 core/          Orchestrator daemon (REST + WebSocket)
-client/        Stub — React dashboard belum diimplementasi
+client/        Stub — React dashboard not yet implemented
 skills/        Markdown skills injected into agent sessions
 docs/          Architecture & API reference
 ```
@@ -52,7 +52,7 @@ curl -X POST http://127.0.0.1:4110/sessions \
 | POST | `/sessions/:id/prompt` | Send prompt to agent |
 | GET | `/sessions/:id/diff` | Get uncommitted git diff |
 | GET | `/sessions/:id/export` | Export teleport package (JSON) |
-| POST | `/sessions/:id/import` | Import teleport package, buat session baru |
+| POST | `/sessions/:id/import` | Import teleport package, create new session |
 | WS | `/sessions/:id/stream` | Subscribe to live output + send prompts |
 
 ### WebSocket message format
@@ -72,26 +72,26 @@ curl -X POST http://127.0.0.1:4110/sessions \
 ```
 
 ## Auth
-`WARPDECK_TOKEN` environment variable **wajib di-set**. Tidak ada default token. Server gagal start jika env tidak ada.
+`WARPDECK_TOKEN` environment variable **must be set**. No default token. Server fails to start if env is missing.
 
 ## Session lifecycle
-1. `POST /sessions` → buat git worktree + branch → preflight OpenCode CLI → spawn agent → status `running`
-2. WS subscribe → terima output agen secara real-time
-3. `POST /sessions/:id/prompt` → kirim prompt ke agent
-4. `GET /sessions/:id/diff` → lihat perubahan yang belum di-commit
-5. `GET /sessions/:id/export` → paket teleport (session + conversation + diff)
-6. `DELETE /sessions/:id` → hentikan agent → hapus worktree → hapus DB row
+1. `POST /sessions` → create git worktree + branch → preflight OpenCode CLI → spawn agent → status `running`
+2. WS subscribe → receive agent output in real-time
+3. `POST /sessions/:id/prompt` → send prompt to agent
+4. `GET /sessions/:id/diff` → view uncommitted changes
+5. `GET /sessions/:id/export` → teleport package (session + conversation + diff)
+6. `DELETE /sessions/:id` → stop agent → remove worktree → delete DB row
 
 ## Recovery
-Saat core restart, sesi yang terakhir status `running` atau `initializing` otomatis ditandai `error` karena proses agen sudah mati. Worktree tidak otomatis dihapus — bisa dibersihkan via `DELETE /sessions/:id`.
+On core restart, sessions with last status `running` or `initializing` are automatically marked `error` because the agent process has ended. Worktrees are not automatically removed — can be cleaned via `DELETE /sessions/:id`.
 
 ## Test
 ```bash
 bun test
 ```
-7 test mencakup: worktree create/remove, deteksi diff, non-git repo rejection, session list, getSession, recover, createSession gagal tanpa OpenCode CLI.
+7 tests cover: worktree create/remove, diff detection, non-git repo rejection, session list, getSession, recover, createSession fails without OpenCode CLI.
 
-## Belum diimplementasi (next stage)
-- Dashboard React (`client/` masih stub)
+## Not yet implemented (next stage)
+- React Dashboard (`client/` still stub)
 - Adapter Claude Code / Codex
-- OpenCode CLI belum terpasang di lingkungan ini (paket `opencode` tidak ada di npm registry) — prasyarat untuk end-to-end
+- OpenCode CLI not installed in this environment (package `opencode` not on npm registry) — prerequisite for end-to-end

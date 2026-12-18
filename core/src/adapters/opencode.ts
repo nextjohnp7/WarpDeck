@@ -18,17 +18,17 @@ const CANDIDATE_PATHS = process.platform === 'win32'
   : ['/usr/local/bin/opencode', '/usr/bin/opencode'];
 
 function resolveOpenCodePath(): string {
-  // Coba path kandidat yang diketahui terlebih dahulu (lebih andal dari PATH di Windows).
+  // Try candidate paths first (more reliable than PATH on Windows).
   for (const candidate of CANDIDATE_PATHS) {
     try {
       if (fs.existsSync(candidate)) {
         return candidate;
       }
     } catch {
-      // lanjut
+      // continue
     }
   }
-  // Fallback: coba lewat PATH.
+  // Fallback: try via PATH.
   try {
     execFileSync(OPENCODE_CMD, ['--version'], { stdio: 'pipe' });
     return OPENCODE_CMD;

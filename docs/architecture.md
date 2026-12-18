@@ -2,9 +2,9 @@
 
 ## Three-Tier Separation (implemented core)
 
-1. **Client Interface** (`client/`) — Stub only. React dashboard belum diimplementasi. Akan connect ke Core via HTTP/WebSocket + Bearer token.
+1. **Client Interface** (`client/`) — Stub only. React dashboard not yet implemented. Will connect to Core via HTTP/WebSocket + Bearer token.
 2. **Orchestrator Core** (`core/`) — Bun daemon. **Implemented.** Manages SQLite session state, git worktrees, HarnessAdapter lifecycle, REST + WebSocket API.
-3. **CLI Coding Agent** — External agent (OpenCode by default) wrapped by `HarnessAdapter`, run inside an isolated `git worktree`. OpenCode CLI perlu diinstal terpisah.
+3. **CLI Coding Agent** — External agent (OpenCode by default) wrapped by `HarnessAdapter`, run inside an isolated `git worktree`. OpenCode CLI must be installed separately.
 
 ## Data flow
 ```
@@ -37,8 +37,8 @@ Client → HTTP/WS → Core → HarnessAdapter → OpenCode CLI (in git worktree
    → teleport package: session + conversation + gitDiff + metadata
 
 6. POST /sessions/:id/import
-   → buat worktree baru, terapkan git diff (best-effort),
-   → pulihkan conversation history, status = ready
+   → create new worktree, apply git diff (best-effort),
+   → restore conversation history, status = ready
 
 7. DELETE /sessions/:id
    → opencodeAdapter.stop()

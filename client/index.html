@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="id">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
@@ -65,7 +65,7 @@
 <body>
   <div class="container">
     <header>
-      <h1>WarpDeck <span id="apiStatus" class="badge offline">● menyambung…</span></h1>
+      <h1>WarpDeck <span id="apiStatus" class="badge offline">● connecting…</span></h1>
       <div class="actions">
         <button class="btn btn-outline btn-sm" onclick="location.reload()">Refresh</button>
       </div>
@@ -73,34 +73,34 @@
 
     <div class="grid">
       <aside class="panel">
-        <h2>Sesi</h2>
+        <h2>Sessions</h2>
         <ul class="sessions" id="sessionList">
-          <li class="empty">Belum ada sesi</li>
+          <li class="empty">No sessions</li>
         </ul>
         <div class="form-group" style="margin-top: 16px;">
-          <label>Buat Sesi Baru</label>
+          <label>Create New Session</label>
           <input type="text" id="repoPath" placeholder="C:/path/to/repo" />
-          <textarea id="promptInput" placeholder="Prompt awal untuk agen (opsional)"></textarea>
+          <textarea id="promptInput" placeholder="Initial prompt for agent (optional)"></textarea>
           <div class="actions">
-            <button class="btn btn-primary" onclick="createSession()">Buat Sesi</button>
+            <button class="btn btn-primary" onclick="createSession()">Create Session</button>
           </div>
         </div>
       </aside>
 
       <main class="stream">
         <div class="stream-header">
-          <div class="stream-title" id="activeSessionTitle">Pilih sesi</div>
+          <div class="stream-title" id="activeSessionTitle">Select session</div>
           <div class="actions">
             <button class="btn btn-outline btn-sm" onclick="refreshDiff()">Refresh Diff</button>
-            <button class="btn btn-danger btn-sm" onclick="stopSession()">Hentikan</button>
-            <button class="btn btn-danger" onclick="removeSession()">Hapus Sesi</button>
+            <button class="btn btn-danger btn-sm" onclick="stopSession()">Stop</button>
+            <button class="btn btn-danger" onclick="removeSession()">Remove Session</button>
           </div>
         </div>
         <div class="stream-body" id="streamBody">
-          <div class="empty">Pilih sesi dari daftar kiri untuk melihat stream</div>
+          <div class="empty">Select a session from the left list to view stream</div>
         </div>
         <div class="diff-viewer">
-          <div class="diff-title">Git Diff (belum di-commit)</div>
+          <div class="diff-title">Git Diff (uncommitted)</div>
           <div class="diff-content" id="diffContent">—</div>
         </div>
       </main>
@@ -159,7 +159,7 @@
     function renderSessions(sessions) {
       sessionList.innerHTML = '';
       if (!sessions.length) {
-        sessionList.innerHTML = '<li class="empty">Belum ada sesi</li>';
+        sessionList.innerHTML = '<li class="empty">No sessions</li>';
         return;
       }
       sessions.forEach(s => {
@@ -178,7 +178,7 @@
           </div>
           <div style="font-size:0.7rem;color:#64748b;">${s.adapterType} • ${new Date(s.updatedAt).toLocaleString()}</div>
           ${s.conversationHistory && s.conversationHistory.length
-            ? '<div style="font-size:0.7rem;color:#94a3b8;">' + s.conversationHistory.length + ' pesan</div>'
+            ? '<div style="font-size:0.7rem;color:#94a3b8;">' + s.conversationHistory.length + ' messages</div>'
             : ''
           }
         `;
@@ -188,12 +188,12 @@
 
     async function selectSession(id) {
       activeSessionId = id;
-      activeSessionTitle.textContent = 'Sesi ' + id;
+      activeSessionTitle.textContent = 'Session ' + id;
       const s = document.querySelectorAll('.session');
       s.forEach(el => el.classList.remove('active'));
       if (event && event.currentTarget) event.currentTarget.classList.add('active');
-      streamBody.innerHTML = '<div class="empty">Menghubungkan stream…</div>';
-      diffContent.textContent = 'Memuat…';
+      streamBody.innerHTML = '<div class="empty">Connecting stream…</div>';
+      diffContent.textContent = 'Loading…';
       connectWS(id);
       loadDiff(id);
     }
@@ -202,9 +202,9 @@
       try {
         const r = await fetch(BASE + '/sessions/' + id + '/diff', { headers: headers() });
         const data = await r.json();
-        diffContent.textContent = data.diff || '(tidak ada diff)';
+        diffContent.textContent = data.diff || '(no diff)';
       } catch {
-        diffContent.textContent = 'Gagal memuat diff';
+        diffContent.textContent = 'Failed to load diff';
       }
     }
 
@@ -216,15 +216,15 @@
     async function createSession() {
       const repo = repoPathInput.value.trim();
       const prompt = promptInput.value.trim();
-      if (!repo) { showToast('repoPath wajib diisi'); return; }
+      if (!repo) { showToast('repoPath required'); return; }
       try {
         const r = await fetch(BASE + '/sessions', {
           method: 'POST', headers: headers(),
           body: JSON.stringify({ adapterType: 'opencode', prompt: prompt || undefined, repoPath: repo }),
         });
-        if (!r.ok) { const e = await r.json(); showToast(e.error || 'Gagal membuat sesi', 'error'); return; }
+        if (!r.ok) { const e = await r.json(); showToast(e.error || 'Failed to create session', 'error'); return; }
         const sess = await r.json();
-        showToast('Sesi dibuat: ' + sess.id);
+        showToast('Session created: ' + sess.id);
         repoPathInput.value = '';
         promptInput.value = '';
         await loadSessions();
@@ -238,7 +238,7 @@
       if (!activeSessionId) return;
       try {
         await fetch(BASE + '/sessions/' + activeSessionId + '/stop', { method: 'POST', headers: headers() });
-        showToast('Sesi dihentikan');
+        showToast('Session stopped');
         await loadSessions();
         loadDiff(activeSessionId);
       } catch (err) { showToast(err.message, 'error'); }
@@ -246,12 +246,12 @@
 
     async function removeSession() {
       if (!activeSessionId) return;
-      if (!confirm('Hapus sesi ini? Worktree akan dihapus.')) return;
+      if (!confirm('Remove this session? Worktree will be deleted.')) return;
       try {
         await fetch(BASE + '/sessions/' + activeSessionId, { method: 'DELETE', headers: headers() });
-        showToast('Sesi dihapus');
+        showToast('Session removed');
         activeSessionId = null;
-        streamBody.innerHTML = '<div class="empty">Pilih sesi dari daftar kiri</div>';
+        streamBody.innerHTML = '<div class="empty">Select a session from the left list</div>';
         diffContent.textContent = '—';
         connectWS(null);
         await loadSessions();
@@ -261,20 +261,20 @@
     function connectWS(id) {
       if (ws) { ws.close(); ws = null; }
       subscribed = false;
-      if (!id) { streamBody.innerHTML = '<div class="empty">Pilih sesi dari daftar kiri</div>'; return; }
+      if (!id) { streamBody.innerHTML = '<div class="empty">Select a session from the left list</div>'; return; }
       const url = 'ws://127.0.0.1:4110/sessions/' + id + '/stream';
       ws = new WebSocket(url);
       ws.onopen = () => {
         subscribed = true;
         ws.send(JSON.stringify({ type: 'subscribe', sessionId: id, token: TOKEN }));
-        streamBody.innerHTML = '<div class="empty">Menunggu output agen…</div>';
+        streamBody.innerHTML = '<div class="empty">Waiting for agent output…</div>';
       };
       ws.onmessage = (ev) => {
         try { const msg = JSON.parse(ev.data); handleWS(msg); } catch {}
       };
       ws.onclose = () => {
         subscribed = false;
-        if (id) streamBody.innerHTML = '<div class="empty">Stream terputus. Klik sesi untuk kembali.</div>';
+        if (id) streamBody.innerHTML = '<div class="empty">Stream disconnected. Click session to return.</div>';
       };
       ws.onerror = () => { ws.close(); };
     }
@@ -321,7 +321,7 @@
     function appendSystem(text) {
       const div = document.createElement('div');
       div.className = 'msg system';
-      div.textContent = '[sistem] ' + text;
+      div.textContent = '[system] ' + text;
       streamBody.appendChild(div);
       streamBody.scrollTop = streamBody.scrollHeight;
     }
