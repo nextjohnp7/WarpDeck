@@ -124,7 +124,7 @@ export class OpenCodeAdapter implements HarnessAdapter {
 
     sessions.set(sessionId, { proc, buffer: '' });
 
-    return { pid: proc.pid, stdout, stderr, exit };
+    return { pid: proc.pid ?? 0, stdout, stderr, exit };
   }
 
   stop(sessionId: string): Promise<void> {

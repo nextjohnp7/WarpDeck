@@ -173,8 +173,8 @@ const server = serve({
       }
 
       if (sub === 'prompt' && req.method === 'POST') {
-        const body = await req.json();
-        const prompt = body.prompt as string;
+        const body = (await req.json()) as { prompt?: string };
+        const prompt = body.prompt;
         if (!prompt) return json({ error: 'prompt required' }, 400);
         await sm.appendConversation(id, 'user', prompt);
         await sm.updateStatus(id, 'running');
